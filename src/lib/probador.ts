@@ -268,8 +268,11 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
   }
 
   // ---------- Colores para elegir ----------
+  const ocultos = new Set<string>();
+  let apartadosPrevios = new Set(apartados());
+
   function coloresDisponibles(): ColorEnriquecido[] {
-    const vistos = new Set<string>();
+    const vistos = new Set<string>(ocultos);
     const salida: ColorEnriquecido[] = [];
     const agregar = (c: ColorEnriquecido | undefined) => {
       if (c && !vistos.has(c.codigo)) {
@@ -290,16 +293,29 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
       ? disponibles
           .map(
             (c) => `
-        <button type="button" data-color="${escapeHtml(c.codigo)}" aria-pressed="${activo?.codigo === c.codigo}" class="probador-chip" title="${escapeHtml(c.nombre)} (${escapeHtml(c.codigo)})">
-          <i style="background:${c.hex}"></i>
-          <span><b>${escapeHtml(c.nombre)}</b><small>${escapeHtml(c.codigo)}</small></span>
-        </button>`,
+        <div class="probador-chip-caja">
+          <button type="button" data-color="${escapeHtml(c.codigo)}" aria-pressed="${activo?.codigo === c.codigo}" class="probador-chip" title="${escapeHtml(c.nombre)} (${escapeHtml(c.codigo)})">
+            <i style="background:${c.hex}"></i>
+            <span><b>${escapeHtml(c.nombre)}</b><small>${escapeHtml(c.codigo)}</small></span>
+          </button>
+          <button type="button" data-sacar-color="${escapeHtml(c.codigo)}" class="probador-chip-x" aria-label="Sacar ${escapeHtml(c.nombre)} de la lista">×</button>
+        </div>`,
           )
           .join("")
       : '<p class="text-xs text-tinta-500">Buscá un color abajo, o apartá colores en el abanico con el corazón y aparecen aquí.</p>';
   }
 
   listaColores.addEventListener("click", (e) => {
+    const x = (e.target as HTMLElement).closest("button[data-sacar-color]") as HTMLButtonElement | null;
+    if (x) {
+      const codigo = x.dataset.sacarColor!;
+      ocultos.add(codigo);
+      extras = extras.filter((c) => c.codigo !== codigo);
+      if (activo?.codigo === codigo) activo = null;
+      pintarColores();
+      avisar(textoModo());
+      return;
+    }
     const b = (e.target as HTMLElement).closest("button[data-color]") as HTMLButtonElement | null;
     if (!b) return;
     activo = porCodigo.get(b.dataset.color!) ?? activo;
@@ -340,6 +356,7 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
     const b = (e.target as HTMLElement).closest("button[data-codigo]") as HTMLButtonElement | null;
     const c = b ? porCodigo.get(b.dataset.codigo!) : undefined;
     if (!c) return;
+    ocultos.delete(c.codigo);
     extras = [c, ...extras.filter((x) => x.codigo !== c.codigo)];
     activo = c;
     buscar.value = "";
@@ -355,7 +372,14 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
     if (t !== buscar && !sugerencias.contains(t)) sugerencias.classList.add("hidden");
   });
 
-  alCambiarApartados(pintarColores);
+  alCambiarApartados(() => {
+    const ahora = apartados();
+    ahora.forEach((codigo) => {
+      if (!apartadosPrevios.has(codigo)) ocultos.delete(codigo);
+    });
+    apartadosPrevios = new Set(ahora);
+    pintarColores();
+  });
 
   // ---------- Herramientas ----------
   function esTrazo(): boolean {
@@ -426,7 +450,25 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
     return capa;
   }
 
+  function cubiertos(a: Uint8Array): number {
+    let n = 0;
+    for (let k = 0; k < a.length; k++) if (a[k] > 32) n++;
+    return n;
+  }
+
+  function limpiarCapas(f: Foto, antes: Map<string, number>): void {
+    const minimo = Math.max(200, f.original.width * f.original.height * 0.0005);
+    f.capas = f.capas.filter((c) => {
+      const n = cubiertos(c.alfa);
+      if (n === 0) return false;
+      const previo = antes.get(c.color.codigo);
+      if (previo === undefined || n >= previo) return true;
+      return n >= previo * 0.15 && n >= minimo;
+    });
+  }
+
   function aplicarZona(f: Foto, op: Modo, codigo: string, zona: Uint8Array): void {
+    const antes = new Map(f.capas.map((c) => [c.color.codigo, cubiertos(c.alfa)]));
     if (f.limite) {
       const lim = f.limite;
       zona = zona.map((v, k) => (v * lim[k]) / 255);
@@ -443,7 +485,7 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
       for (let k = 0; k < a.length; k++) if (zona[k] > a[k]) a[k] = zona[k];
       capa.ref = undefined;
     }
-    f.capas = f.capas.filter((c) => c.alfa.some((v) => v > 8));
+    limpiarCapas(f, antes);
     olvidarParejas(f);
   }
 
@@ -1070,9 +1112,10 @@ export function iniciarProbador(paleta: ColorEnriquecido[], porCodigo: Map<strin
 
   function terminarTrazo(): void {
     const f = actual;
+    const previo = trazo;
     trazo = null;
     if (!f) return;
-    f.capas = f.capas.filter((c) => c.alfa.some((v) => v > 8));
+    limpiarCapas(f, new Map((previo?.antes.capas ?? []).map((c) => [c.codigo, cubiertos(c.alfa)])));
     olvidarParejas(f);
     redibujar();
   }

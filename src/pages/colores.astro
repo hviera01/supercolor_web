@@ -290,7 +290,7 @@ import CTABand from "../components/CTABand.astro";
           <input id="probador-archivo-mas" type="file" accept="image/*" multiple class="sr-only" />
 
           <p class="text-xs font-bold uppercase tracking-wide text-tinta-500">1 · Elegí el color</p>
-          <div id="probador-colores" class="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1"></div>
+          <div id="probador-colores" class="-mx-1 mt-0.5 flex gap-2 overflow-x-auto pl-1 pr-2 pt-2 pb-1"></div>
           <div class="relative mt-2">
             <input
               id="probador-buscar"
@@ -1030,6 +1030,28 @@ import CTABand from "../components/CTABand.astro";
     color: var(--color-cielo-600) !important;
   }
 
+  .probador-chip-caja {
+    position: relative;
+    flex-shrink: 0;
+  }
+  .probador-chip-x {
+    position: absolute;
+    top: -0.4rem;
+    right: -0.3rem;
+    display: grid;
+    width: 1.3rem;
+    height: 1.3rem;
+    place-items: center;
+    border-radius: 9999px;
+    background: var(--color-tinta-900);
+    color: var(--color-crema-50);
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .probador-chip-x:hover {
+    background: var(--color-brand-600);
+  }
   .probador-chip {
     display: inline-flex;
     flex-shrink: 0;
